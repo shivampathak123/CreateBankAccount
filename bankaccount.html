@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Create Bank Account</title>
+  <style>
+    body{font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial; background:#f4f7fb; color:#111;}
+    .container{max-width:720px;margin:40px auto;background:#fff;padding:24px;border-radius:12px;box-shadow:0 6px 20px rgba(12,20,40,0.08)}
+    h1{font-size:20px;margin-bottom:8px}
+    label{display:block;margin-top:12px;font-weight:600}
+    input{width:100%;padding:10px;border-radius:8px;border:1px solid #d7ddea;margin-top:6px}
+    button{margin-top:18px;padding:10px 14px;border-radius:8px;border:0;background:#2168f3;color:#fff;font-weight:700;cursor:pointer}
+    .small{font-size:13px;color:#6b7280}
+    .accounts{margin-top:22px}
+    .acct{padding:10px;border-radius:8px;border:1px solid #eef2ff;background:#fbfdff;margin-bottom:10px}
+    .actions{display:flex;gap:8px;margin-top:12px}
+    .btn-ghost{background:transparent;border:1px solid #cbd5e1;color:#0f172a;padding:8px 10px;border-radius:8px;cursor:pointer}
+    .error{color:#b91c1c;font-size:13px;margin-top:6px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Create Bank Account</h1>
+    <p class="small">Fill the fields below. All data is stored locally in your browser (localStorage) — it's only an example/demo.</p>
+
+    <form id="acctForm">
+      <label for="name">Full name</label>
+      <input id="name" name="name" placeholder="e.g. Rahul Kumar" required />
+
+      <label for="aadhar">Aadhar number</label>
+      <input id="aadhar" name="aadhar" placeholder="12 digits" maxlength="12" inputmode="numeric" required />
+      <div id="aadharErr" class="error" style="display:none"></div>
+
+      <label for="pan">PAN card</label>
+      <input id="pan" name="pan" placeholder="ABCDE1234F" maxlength="10" required />
+      <div id="panErr" class="error" style="display:none"></div>
+
+      <div class="actions">
+        <button type="submit">Create account</button>
+        <button type="button" id="clearAll" class="btn-ghost">Clear saved accounts</button>
+      </div>
+    </form>
+
+    <section class="accounts">
+      <h2 style="font-size:16px;margin-bottom:8px">Saved accounts</h2>
+      <div id="accountsList">
+        <!-- listed accounts will appear here -->
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // Helper: validate PAN (Indian format: 5 letters, 4 digits, 1 letter)
+    function isValidPAN(pan) {
+      return /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan.toUpperCase());
+    }
+
+    // Helper: validate Aadhar (12 digits)
+    function isValidAadhar(a) {
+      return /^[0-9]{12}$/.test(a);
+    }
+
+    // Generate a (practical for demo) unique account number
+    function generateAccountNumber() {
+      // Pattern: 12 digits — timestamp + random
+      const ts = Date.now().toString();
+      const rand = Math.floor(1000 + Math.random() * 9000).toString();
+      // take last 8 of timestamp + 4 random = 12 digits
+      const acc = ts.slice(-8) + rand;
+      return acc;
+    }
+
+    // Load accounts from localStorage
+    function loadAccounts() {
+      const raw = localStorage.getItem('bank_accounts') || '[]';
+      try { return JSON.parse(raw); } catch(e) { return []; }
+    }
+
+    // Save accounts to localStorage
+    function saveAccounts(list) {
+      localStorage.setItem('bank_accounts', JSON.stringify(list));
+    }
+
+    // Render accounts list
+    function renderAccounts() {
+      const list = loadAccounts();
+      const container = document.getElementById('accountsList');
+      container.innerHTML = '';
+      if (list.length === 0) {
+        container.innerHTML = '<div class="small">No accounts created yet.</div>';
+        return;
+      }
+      list.slice().reverse().forEach(acc => {
+        const el = document.createElement('div');
+        el.className = 'acct';
+        el.innerHTML = `
+          <div><strong>${escapeHtml(acc.name)}</strong> — <span class="small">A/C: ${acc.accountNumber}</span></div>
+          <div class="small">PAN: ${escapeHtml(acc.pan)} | Aadhar (last 4): ${escapeHtml(acc.aadhar.slice(-4))}</div>
+          <div class="small">Created: ${new Date(acc.createdAt).toLocaleString()}</div>
+        `;
+        container.appendChild(el);
+      });
+    }
+
+    // Basic escaping for safe display (even though this is local demo)
+    function escapeHtml(s) {
+      return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    }
+
+    // Form submit handler
+    document.getElementById('acctForm').addEventListener('submit', function(e){
+      e.preventDefault();
+      // clear errors
+      document.getElementById('aadharErr').style.display = 'none';
+      document.getElementById('panErr').style.display = 'none';
+
+      const name = document.getElementById('name').value.trim();
+      const aadhar = document.getElementById('aadhar').value.trim();
+      const pan = document.getElementById('pan').value.trim();
+
+      let valid = true;
+      if (!isValidAadhar(aadhar)) {
+        document.getElementById('aadharErr').textContent = 'Aadhar must be exactly 12 digits.';
+        document.getElementById('aadharErr').style.display = 'block';
+        valid = false;
+      }
+      if (!isValidPAN(pan)) {
+        document.getElementById('panErr').textContent = 'PAN should match pattern ABCDE1234F (5 letters, 4 digits, 1 letter).';
+        document.getElementById('panErr').style.display = 'block';
+        valid = false;
+      }
+
+      if (!valid) return;
+
+      // create account
+      const accountNumber = generateAccountNumber();
+      const accounts = loadAccounts();
+
+      // Save minimal identifying details; do NOT store full sensitive data in production apps this way.
+      const record = {
+        accountNumber,
+        name,
+        aadhar,
+        pan: pan.toUpperCase(),
+        createdAt: new Date().toISOString()
+      };
+
+      accounts.push(record);
+      saveAccounts(accounts);
+
+      // Popup success
+      alert('Account created successfully!\nYour account number: ' + accountNumber);
+
+      // Clear form (but keep name? we'll reset all)
+      document.getElementById('acctForm').reset();
+      renderAccounts();
+    });
+
+    // Clear stored accounts
+    document.getElementById('clearAll').addEventListener('click', function(){
+      if (!confirm('Delete ALL saved accounts from this browser? This cannot be undone.')) return;
+      localStorage.removeItem('bank_accounts');
+      renderAccounts();
+      alert('All saved accounts removed from local storage.');
+    });
+
+    // initial render
+    renderAccounts();
+  </script>
+</body>
+</html>
